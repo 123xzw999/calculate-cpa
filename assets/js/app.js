@@ -22,6 +22,18 @@
   var K_PROG = 'cpa_calc_progress_v1';
   var K_WRONG = 'cpa_calc_wrong_v1';
   var K_READ = 'cpa_calc_read_v1';
+  var K_AUTH = 'cpa_calc_auth_v1';
+  var K_NOTICE = 'cpa_calc_notice_v1';
+
+  /* ---------------- 门禁 ---------------- */
+  var U_HASH = 'ywrfq2';
+  var P_HASH = '1b531wb';
+  function hash(s) {
+    var x = 5381;
+    for (var i = 0; i < s.length; i++) { x = (((x << 5) + x) + s.charCodeAt(i)) >>> 0; }
+    return x.toString(36);
+  }
+  var bound = false;
 
   function load(k, def) {
     try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : def; }
@@ -740,9 +752,88 @@
   }
 
   /* ---------------- 启动 ---------------- */
+  function lockScroll(on) {
+    document.body.style.overflow = on ? 'hidden' : '';
+  }
+
+  function showNotice() {
+    var n = $('#notice');
+    if (!n) return;
+    n.classList.add('show');
+    lockScroll(true);
+  }
+  function hideNotice() {
+    var n = $('#notice');
+    if (!n) return;
+    n.classList.remove('show');
+    lockScroll(false);
+    save(K_NOTICE, 1);
+  }
+
+  function enterApp(justLoggedIn) {
+    if (!bound) { bind(); bound = true; }
+    route();
+    updateMiniProgress();
+    lockScroll(false);
+    if (justLoggedIn || !load(K_NOTICE, 0)) showNotice();
+  }
+
+  function showGate() {
+    var gate = $('#gate');
+    if (!gate) return;
+    gate.classList.remove('hide');
+    lockScroll(true);
+    var u = $('#gUser'), p = $('#gPass'), err = $('#gErr'), form = $('#gateForm');
+    if (u) u.focus();
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var uv = (u.value || '').trim();
+      var pv = p.value || '';
+      if (hash(uv) === U_HASH && hash(pv) === P_HASH) {
+        save(K_AUTH, 1);
+        gate.classList.add('hide');
+        enterApp(true);
+      } else {
+        err.textContent = '账号或密码不正确';
+        err.classList.add('on');
+        p.value = '';
+        p.focus();
+      }
+    });
+
+    [u, p].forEach(function (n) {
+      n.addEventListener('input', function () { err.classList.remove('on'); });
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     app = $('#app');
-    bind();
-    route();
+
+    /* 退出 */
+    var lo = $('#logoutBtn');
+    if (lo) lo.addEventListener('click', function () {
+      try { localStorage.removeItem(K_AUTH); } catch (e) {}
+      location.reload();
+    });
+
+    /* 导航「须知」 */
+    var nn = $('#navNotice');
+    if (nn) nn.addEventListener('click', function (e) {
+      e.preventDefault();
+      showNotice();
+    });
+
+    /* 公告关闭 */
+    var nx = $('#noticeX'), nok = $('#noticeOk');
+    if (nx) nx.addEventListener('click', hideNotice);
+    if (nok) nok.addEventListener('click', hideNotice);
+    var nmask = $('#notice');
+    if (nmask) nmask.addEventListener('click', function (e) {
+      if (e.target === nmask) hideNotice();
+    });
+
+    if (load(K_AUTH, 0) === 1) enterApp(false);
+    else showGate();
   });
 })();
